@@ -1,0 +1,1718 @@
+এখানে MovieFlix BD প্রজেক্টের রিকোয়ারমেন্ট অনুযায়ী সম্পূর্ণ প্রজেক্টের ফাইল স্ট্রাকচার এবং সোর্স কোড দেওয়া হলো। এই সিস্টেমে dynamic interactivity-র জন্য ব্রাউজারের localStorage ব্যবহার করা হয়েছে, যাতে ব্যবহারকারী রেজিস্ট্রেশন, লগইন, ওয়াচলিস্টে মুভি অ্যাড/রিমুভ, প্রোফাইল আপডেট, অ্যাডমিন প্যানেল থেকে মুভি অ্যাড/ডিলিট এবং ইউজার ম্যানেজমেন্টের কাজগুলো সরাসরি ব্রাউজারে রান করে দেখতে পারেন।
+📂 File Structure
+code
+Text
+MovieFlix/
+├── index.html
+├── style.css
+├── script.js
+├── pages/
+│   ├── profile.html
+│   ├── movies.html
+│   ├── player.html
+│   └── watchlist.html
+└── admin/
+    └── dashboard.html
+1. style.css
+এটি আপনার প্রজেক্টের গ্লোবাল স্টাইলশীট। এতে আধুনিক Netflix-স্টাইল ডার্ক থিম, গ্লাস মরফিজম ইফেক্ট এবং রেসপনসিভ ভিউ এর ডিজাইন যুক্ত করা হয়েছে।
+code
+CSS
+/* Color Palette Variables */
+:root {
+  --primary: #E50914;
+  --secondary: #7C3AED;
+  --background: #0F172A;
+  --card-bg: rgba(30, 41, 59, 0.7);
+  --text: #FFFFFF;
+  --glass-border: rgba(255, 255, 255, 0.08);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--text);
+  overflow-x: hidden;
+  scroll-behavior: smooth;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--background);
+}
+::-webkit-scrollbar-thumb {
+  background: #1E293B;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--primary);
+}
+
+/* Glassmorphism Classes */
+.glass-panel {
+  background: var(--card-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--glass-border);
+}
+
+.glass-nav {
+  background: rgba(15, 23, 42, 0.85);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--glass-border);
+}
+
+/* Card Hover Animations */
+.movie-card {
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease;
+}
+.movie-card:hover {
+  transform: translateY(-8px) scale(1.03);
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.5);
+}
+
+/* Image overlay on hover */
+.movie-card-img-container::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(15, 23, 42, 0.95) 0%, rgba(15, 23, 42, 0) 60%);
+  opacity: 0.85;
+}
+
+/* Hero Slider Animations */
+.fade-in-slide {
+  animation: fadeInSlide 0.6s ease forwards;
+}
+
+@keyframes fadeInSlide {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Custom Player styling */
+.video-control-btn {
+  background: rgba(30, 41, 59, 0.6);
+  border: 1px solid var(--glass-border);
+  transition: all 0.2s ease;
+}
+.video-control-btn:hover {
+  background: var(--primary);
+  color: #fff;
+}
+2. script.js
+এই স্ক্রিপ্ট ফাইলে প্রজেক্টের সম্পূর্ণ ডাইনামিক ডেটাবেস (Local Storage), অথেন্টিকেশন লজিক, ওয়াচলিস্ট ফাংশনালিটি, সার্চ ফিল্টারিং এবং অ্যাডমিন কন্ট্রোল ম্যানেজ করা হয়েছে।
+code
+JavaScript
+// Default Mock Data for initialization
+const DEFAULT_MOVIES = [
+  {
+    id: "1",
+    title: "Inception",
+    genre: "Sci-Fi",
+    rating: "4.8",
+    year: "2010",
+    duration: "2h 28m",
+    language: "English",
+    poster: "https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80",
+    banner: "https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1600&q=80",
+    videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+    description: "A thief who steals corporate secrets through the use of dream-sharing technology is given the inverse task of planting an idea into the mind of a C.O.",
+    views: 12500,
+    watchTime: "31000h"
+  },
+  {
+    id: "2",
+    title: "The Dark Knight",
+    genre: "Action",
+    rating: "4.9",
+    year: "2008",
+    duration: "2h 32m",
+    language: "English",
+    poster: "https://images.unsplash.com/photo-1478760329108-5c3ed9d495a0?auto=format&fit=crop&w=800&q=80",
+    banner: "https://images.unsplash.com/photo-1478760329108-5c3ed9d495a0?auto=format&fit=crop&w=1600&q=80",
+    videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
+    description: "When the menace known as the Joker wreaks havoc and chaos on the people of Gotham, Batman must accept one of the greatest psychological and physical tests.",
+    views: 18400,
+    watchTime: "46000h"
+  },
+  {
+    id: "3",
+    title: "Spirited Away",
+    genre: "Animation",
+    rating: "4.7",
+    year: "2001",
+    duration: "2h 5m",
+    language: "Japanese",
+    poster: "https://images.unsplash.com/photo-1578632767115-351597cf2477?auto=format&fit=crop&w=800&q=80",
+    banner: "https://images.unsplash.com/photo-1578632767115-351597cf2477?auto=format&fit=crop&w=1600&q=80",
+    videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
+    description: "During her family's move to the suburbs, a sullen 10-year-old girl wanders into a world ruled by gods, witches, and spirits, where humans are changed into beasts.",
+    views: 9800,
+    watchTime: "20000h"
+  },
+  {
+    id: "4",
+    title: "The Conjuring",
+    genre: "Horror",
+    rating: "4.5",
+    year: "2013",
+    duration: "1h 52m",
+    language: "English",
+    poster: "https://images.unsplash.com/photo-1505635552518-3448ff116af3?auto=format&fit=crop&w=800&q=80",
+    banner: "https://images.unsplash.com/photo-1505635552518-3448ff116af3?auto=format&fit=crop&w=1600&q=80",
+    videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
+    description: "Paranormal investigators Ed and Lorraine Warren work to help a family terrorized by a dark presence in their farmhouse.",
+    views: 14200,
+    watchTime: "26000h"
+  }
+];
+
+const DEFAULT_USERS = [
+  { username: "admin", email: "admin@movieflix.com", password: "123", role: "admin", plan: "VIP", banned: false },
+  { username: "watcher", email: "user@movieflix.com", password: "123", role: "user", plan: "Premium", banned: false }
+];
+
+// Initialize LocalStorage Data
+if (!localStorage.getItem('movies')) {
+  localStorage.setItem('movies', JSON.stringify(DEFAULT_MOVIES));
+}
+if (!localStorage.getItem('users')) {
+  localStorage.setItem('users', JSON.stringify(DEFAULT_USERS));
+}
+if (!localStorage.getItem('watchlist')) {
+  localStorage.setItem('watchlist', JSON.stringify([]));
+}
+if (!localStorage.getItem('reviews')) {
+  localStorage.setItem('reviews', JSON.stringify([]));
+}
+
+// Global Core State Manager
+const AppState = {
+  getMovies() {
+    return JSON.parse(localStorage.getItem('movies'));
+  },
+  saveMovies(movies) {
+    localStorage.setItem('movies', JSON.stringify(movies));
+  },
+  getUsers() {
+    return JSON.parse(localStorage.getItem('users'));
+  },
+  saveUsers(users) {
+    localStorage.setItem('users', JSON.stringify(users));
+  },
+  getWatchlist() {
+    return JSON.parse(localStorage.getItem('watchlist'));
+  },
+  saveWatchlist(list) {
+    localStorage.setItem('watchlist', JSON.stringify(list));
+  },
+  getCurrentUser() {
+    return JSON.parse(localStorage.getItem('currentUser')) || null;
+  },
+  setCurrentUser(user) {
+    localStorage.setItem('currentUser', JSON.stringify(user));
+  },
+  getReviews() {
+    return JSON.parse(localStorage.getItem('reviews'));
+  },
+  saveReviews(reviews) {
+    localStorage.setItem('reviews', JSON.stringify(reviews));
+  }
+};
+
+// Global Auth Functions
+function registerUser(name, username, email, phone, password) {
+  const users = AppState.getUsers();
+  if (users.some(u => u.username === username || u.email === email)) {
+    return { success: false, message: "User/Email already exists" };
+  }
+  const newUser = {
+    username,
+    fullName: name,
+    email,
+    phone,
+    password,
+    role: "user",
+    plan: "Free",
+    banned: false,
+    country: "Bangladesh",
+    dob: "",
+    gender: "Not Specified",
+    favGenre: "Action",
+    favActor: "",
+    favLanguage: "English"
+  };
+  users.push(newUser);
+  AppState.saveUsers(users);
+  return { success: true };
+}
+
+function loginUser(emailOrUser, password) {
+  const users = AppState.getUsers();
+  const user = users.find(u => (u.email === emailOrUser || u.username === emailOrUser) && u.password === password);
+  if (!user) {
+    return { success: false, message: "Invalid credentials" };
+  }
+  if (user.banned) {
+    return { success: false, message: "This account has been suspended" };
+  }
+  AppState.setCurrentUser(user);
+  return { success: true, user };
+}
+
+function logoutUser() {
+  localStorage.removeItem('currentUser');
+  window.location.reload();
+}
+
+// Global Watchlist Interactions
+function toggleWatchlist(movieId) {
+  const user = AppState.getCurrentUser();
+  if (!user) {
+    alert("Please log in first!");
+    return;
+  }
+  let list = AppState.getWatchlist();
+  const index = list.findIndex(item => item.movieId === movieId && item.username === user.username);
+  if (index > -1) {
+    list.splice(index, 1);
+    AppState.saveWatchlist(list);
+    showToast("Removed from Watchlist", "info");
+    return false;
+  } else {
+    list.push({ movieId, username: user.username });
+    AppState.saveWatchlist(list);
+    showToast("Added to Watchlist", "success");
+    return true;
+  }
+}
+
+function isInWatchlist(movieId) {
+  const user = AppState.getCurrentUser();
+  if (!user) return false;
+  const list = AppState.getWatchlist();
+  return list.some(item => item.movieId === movieId && item.username === user.username);
+}
+
+// Visual Toast System
+function showToast(message, type = "success") {
+  const toast = document.createElement("div");
+  toast.className = `fixed bottom-24 right-6 md:bottom-6 z-50 px-4 py-3 rounded-lg shadow-lg text-sm text-white font-medium transition-all transform duration-300 translate-y-10 opacity-0 ${
+    type === "success" ? "bg-emerald-600" : type === "info" ? "bg-indigo-600" : "bg-red-600"
+  }`;
+  toast.innerText = message;
+  document.body.appendChild(toast);
+  setTimeout(() => {
+    toast.classList.remove("translate-y-10", "opacity-0");
+  }, 100);
+  setTimeout(() => {
+    toast.classList.add("translate-y-10", "opacity-0");
+    setTimeout(() => toast.remove(), 300);
+  }, 3000);
+}
+
+// Standard Dynamic UI Generator for Movie Cards
+function generateMovieCard(movie, isRelativePath = false) {
+  const prefix = isRelativePath ? "" : "pages/";
+  const isAdded = isInWatchlist(movie.id);
+  return `
+    <div class="movie-card relative group rounded-xl overflow-hidden glass-panel flex flex-col h-full">
+      <div class="movie-card-img-container relative aspect-[2/3] overflow-hidden">
+        <img src="${movie.poster}" alt="${movie.title}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
+        <div class="absolute top-2 right-2 z-10">
+          <button onclick="event.preventDefault(); handleCardWatchlist('${movie.id}', this)" class="p-2 rounded-full glass-panel hover:bg-red-600 transition-colors">
+            <i class="${isAdded ? 'fas' : 'far'} fa-bookmark text-white"></i>
+          </button>
+        </div>
+        <div class="absolute bottom-2 left-2 z-10 bg-slate-900/80 px-2 py-0.5 rounded text-xs font-semibold text-yellow-500 flex items-center gap-1">
+          <i class="fas fa-star text-xs"></i> ${movie.rating}
+        </div>
+      </div>
+      <div class="p-4 flex flex-col flex-grow justify-between">
+        <div>
+          <h3 class="font-bold text-base line-clamp-1 mb-1 group-hover:text-red-500 transition-colors">${movie.title}</h3>
+          <div class="flex items-center gap-2 text-xs text-slate-400 mb-3">
+            <span>${movie.year}</span>
+            <span>•</span>
+            <span>${movie.duration}</span>
+            <span>•</span>
+            <span class="text-xs border border-slate-700 px-1 rounded font-medium">${movie.genre}</span>
+          </div>
+        </div>
+        <div class="flex gap-2">
+          <a href="${prefix}player.html?id=${movie.id}" class="flex-1 text-center py-2 bg-red-600 hover:bg-red-700 text-white rounded text-xs font-bold transition-colors flex items-center justify-center gap-1">
+            <i class="fas fa-play text-[10px]"></i> Watch Now
+          </a>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function handleCardWatchlist(movieId, button) {
+  const added = toggleWatchlist(movieId);
+  const icon = button.querySelector('i');
+  if (added) {
+    icon.className = 'fas fa-bookmark text-white';
+  } else {
+    icon.className = 'far fa-bookmark text-white';
+  }
+}
+3. index.html
+মুভিফ্লিক্সের মূল হোমপেজ, যেখানে স্লাইডার, ক্যাটাগরি ফিল্টার, পপ-আপ অথেন্টিকেশন ফর্ম এবং রেসপনসিভ নেভিগেশন রয়েছে।
+code
+Html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MovieFlix BD - Stream Premium Movies & Series</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts & FontAwesome -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="bg-[#0F172A] text-white">
+
+  <!-- Navigation Bar -->
+  <nav class="glass-nav fixed top-0 left-0 w-full z-40 px-4 py-3 md:px-8 flex items-center justify-between">
+    <div class="flex items-center gap-8">
+      <a href="index.html" class="text-2xl font-extrabold text-[#E50914] tracking-wider flex items-center gap-2">
+        <i class="fas fa-play-circle"></i> MOVIEFLIX <span class="text-xs bg-[#7C3AED] text-white px-2 py-0.5 rounded-full">BD</span>
+      </a>
+      <div class="hidden md:flex items-center gap-6 text-sm font-semibold">
+        <a href="index.html" class="hover:text-[#E50914] transition-colors text-red-500">Home</a>
+        <a href="pages/movies.html" class="hover:text-[#E50914] transition-colors">Movies</a>
+        <a href="pages/watchlist.html" class="hover:text-[#E50914] transition-colors">Watchlist</a>
+      </div>
+    </div>
+
+    <!-- Search & Profile -->
+    <div class="flex items-center gap-4">
+      <div class="relative hidden sm:block">
+        <input type="text" id="global-search" placeholder="Live search..." class="bg-slate-800/80 border border-slate-700 rounded-full px-4 py-1.5 pl-10 text-xs w-48 focus:w-64 focus:outline-none focus:border-[#E50914] transition-all">
+        <i class="fas fa-search absolute left-3.5 top-2.5 text-slate-400 text-xs"></i>
+        <!-- Live search dropdown -->
+        <div id="search-dropdown" class="absolute right-0 mt-2 w-72 glass-panel rounded-lg overflow-hidden shadow-2xl hidden z-50"></div>
+      </div>
+
+      <div id="nav-auth" class="flex items-center gap-3">
+        <!-- Dynimcally loaded by JS -->
+        <button onclick="openAuthModal('login')" class="px-4 py-1.5 text-xs font-bold rounded bg-slate-800 border border-slate-700 hover:bg-slate-700 transition-colors">Login</button>
+        <button onclick="openAuthModal('register')" class="px-4 py-1.5 text-xs font-bold rounded bg-[#E50914] hover:bg-red-700 transition-colors">Register</button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Hero Slider -->
+  <header class="relative w-full h-[65vh] md:h-[85vh] overflow-hidden mt-0">
+    <div id="hero-slider" class="w-full h-full relative">
+      <!-- Dynamic Slides from Script -->
+    </div>
+    <!-- Slider Nav Dots -->
+    <div class="absolute bottom-6 left-1/2 transform -translate-x-1/2 flex gap-2 z-20" id="slider-dots"></div>
+  </header>
+
+  <!-- Categories Section -->
+  <main class="max-w-7xl mx-auto px-4 py-10 md:px-8">
+    <section class="mb-8">
+      <h2 class="text-xl font-extrabold mb-4 tracking-tight flex items-center gap-2">
+        <span class="w-1 h-6 bg-[#E50914] rounded-full"></span> Explore Genres
+      </h2>
+      <div class="flex gap-2 overflow-x-auto pb-3 scrollbar-hide" id="category-container">
+        <!-- Dynamically rendering -->
+      </div>
+    </section>
+
+    <!-- Trending & Movies Section -->
+    <section class="mb-12">
+      <div class="flex items-center justify-between mb-6">
+        <h2 class="text-xl font-extrabold tracking-tight flex items-center gap-2">
+          <span class="w-1 h-6 bg-[#E50914] rounded-full"></span> Trending Now
+        </h2>
+        <a href="pages/movies.html" class="text-xs text-[#7C3AED] hover:underline font-bold">See All <i class="fas fa-arrow-right ml-1"></i></a>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4" id="trending-grid">
+        <!-- Render cards -->
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <div class="md:hidden fixed bottom-0 left-0 w-full glass-nav z-40 py-2 px-6 flex justify-between items-center text-xs">
+    <a href="index.html" class="flex flex-col items-center gap-1 text-red-500">
+      <i class="fas fa-home text-lg"></i>
+      <span>Home</span>
+    </a>
+    <a href="pages/movies.html" class="flex flex-col items-center gap-1 text-slate-400">
+      <i class="fas fa-compact-disc text-lg"></i>
+      <span>Movies</span>
+    </a>
+    <a href="pages/watchlist.html" class="flex flex-col items-center gap-1 text-slate-400">
+      <i class="fas fa-bookmark text-lg"></i>
+      <span>Watchlist</span>
+    </a>
+    <a id="mobile-profile-link" href="#" onclick="handleProfileNav(event)" class="flex flex-col items-center gap-1 text-slate-400">
+      <i class="fas fa-user text-lg"></i>
+      <span>Profile</span>
+    </a>
+  </div>
+
+  <!-- AUTH MODAL SYSTEM -->
+  <div id="auth-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm hidden px-4">
+    <div class="w-full max-w-md glass-panel rounded-2xl p-6 relative">
+      <button onclick="closeAuthModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white">
+        <i class="fas fa-times text-lg"></i>
+      </button>
+      
+      <!-- Login Section -->
+      <div id="login-form-div">
+        <h3 class="text-xl font-bold mb-4 text-[#E50914]">Welcome Back</h3>
+        <p class="text-xs text-slate-400 mb-6">Log in to manage your favorites and reviews.</p>
+        <form onsubmit="handleLoginSubmit(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Email or Username</label>
+            <input type="text" id="login-username" class="w-full bg-slate-800 border border-slate-700 rounded p-2.5 text-sm focus:outline-none focus:border-[#E50914]" required>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Password</label>
+            <input type="password" id="login-password" class="w-full bg-slate-800 border border-slate-700 rounded p-2.5 text-sm focus:outline-none focus:border-[#E50914]" required>
+          </div>
+          <div class="flex items-center justify-between text-xs text-slate-400">
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input type="checkbox" class="accent-[#E50914]"> Remember Me
+            </label>
+            <a href="#" class="hover:underline">Forgot Password?</a>
+          </div>
+          <button type="submit" class="w-full py-2.5 bg-[#E50914] hover:bg-red-700 rounded font-bold text-sm transition-colors mt-2">Log In</button>
+        </form>
+        <p class="text-xs text-center text-slate-400 mt-6">Don't have an account? <a href="#" onclick="toggleAuthForms('register')" class="text-purple-400 hover:underline">Register now</a></p>
+      </div>
+
+      <!-- Registration Section -->
+      <div id="register-form-div" class="hidden">
+        <h3 class="text-xl font-bold mb-4 text-[#7C3AED]">Create Account</h3>
+        <p class="text-xs text-slate-400 mb-6 font-medium">Unlock full access to MovieFlix VIP.</p>
+        <form onsubmit="handleRegisterSubmit(event)" class="space-y-3">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 mb-1">Full Name</label>
+              <input type="text" id="reg-name" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-xs focus:outline-none focus:border-[#7C3AED]" required>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 mb-1">Username</label>
+              <input type="text" id="reg-username" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-xs focus:outline-none focus:border-[#7C3AED]" required>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 mb-1">Email</label>
+              <input type="email" id="reg-email" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-xs focus:outline-none focus:border-[#7C3AED]" required>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 mb-1">Phone</label>
+              <input type="text" id="reg-phone" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-xs focus:outline-none focus:border-[#7C3AED]" required>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Password</label>
+            <input type="password" id="reg-pass" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-xs focus:outline-none focus:border-[#7C3AED]" required>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Confirm Password</label>
+            <input type="password" id="reg-conf" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-xs focus:outline-none focus:border-[#7C3AED]" required>
+          </div>
+          <button type="submit" class="w-full py-2.5 bg-[#7C3AED] hover:bg-purple-700 rounded font-bold text-sm transition-colors mt-4">Sign Up</button>
+        </form>
+        <p class="text-xs text-center text-slate-400 mt-4">Already have an account? <a href="#" onclick="toggleAuthForms('login')" class="text-red-400 hover:underline">Log in</a></p>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+  <script>
+    // Home Page Specific Logic
+    let currentSlide = 0;
+    const genres = ["All", "Action", "Adventure", "Comedy", "Drama", "Horror", "Thriller", "Sci-Fi", "Romance", "Animation"];
+
+    function checkAuthState() {
+      const user = AppState.getCurrentUser();
+      const navAuth = document.getElementById('nav-auth');
+      const mobileProfileLink = document.getElementById('mobile-profile-link');
+      
+      if (user) {
+        navAuth.innerHTML = `
+          <div class="flex items-center gap-3">
+            <span class="text-xs text-slate-400 font-semibold hidden md:inline">Hello, ${user.username}</span>
+            <a href="pages/profile.html" class="w-8 h-8 rounded-full overflow-hidden border border-[#E50914]">
+              <img src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80" alt="Avatar" class="w-full h-full object-cover">
+            </a>
+            ${user.role === 'admin' ? '<a href="admin/dashboard.html" class="p-1.5 rounded bg-[#7C3AED] hover:bg-purple-700 text-xs font-bold" title="Admin Panel"><i class="fas fa-cog"></i></a>' : ''}
+            <button onclick="logoutUser()" class="text-xs bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded"><i class="fas fa-sign-out-alt"></i></button>
+          </div>
+        `;
+        mobileProfileLink.classList.remove('text-slate-400');
+        mobileProfileLink.classList.add('text-purple-500');
+      } else {
+        mobileProfileLink.classList.remove('text-purple-500');
+        mobileProfileLink.classList.add('text-slate-400');
+      }
+    }
+
+    function handleProfileNav(e) {
+      e.preventDefault();
+      const user = AppState.getCurrentUser();
+      if(user) {
+        window.location.href = 'pages/profile.html';
+      } else {
+        openAuthModal('login');
+      }
+    }
+
+    // Modal Control
+    function openAuthModal(mode) {
+      document.getElementById('auth-modal').classList.remove('hidden');
+      toggleAuthForms(mode);
+    }
+    function closeAuthModal() {
+      document.getElementById('auth-modal').classList.add('hidden');
+    }
+    function toggleAuthForms(mode) {
+      if (mode === 'login') {
+        document.getElementById('login-form-div').classList.remove('hidden');
+        document.getElementById('register-form-div').classList.add('hidden');
+      } else {
+        document.getElementById('login-form-div').classList.add('hidden');
+        document.getElementById('register-form-div').classList.remove('hidden');
+      }
+    }
+
+    function handleLoginSubmit(e) {
+      e.preventDefault();
+      const userVal = document.getElementById('login-username').value;
+      const passVal = document.getElementById('login-password').value;
+      const response = loginUser(userVal, passVal);
+      if (response.success) {
+        closeAuthModal();
+        checkAuthState();
+        showToast("Welcome back, " + response.user.username, "success");
+      } else {
+        showToast(response.message, "danger");
+      }
+    }
+
+    function handleRegisterSubmit(e) {
+      e.preventDefault();
+      const name = document.getElementById('reg-name').value;
+      const username = document.getElementById('reg-username').value;
+      const email = document.getElementById('reg-email').value;
+      const phone = document.getElementById('reg-phone').value;
+      const pass = document.getElementById('reg-pass').value;
+      const conf = document.getElementById('reg-conf').value;
+
+      if (pass !== conf) {
+        showToast("Passwords do not match", "danger");
+        return;
+      }
+      const response = registerUser(name, username, email, phone, pass);
+      if (response.success) {
+        showToast("Registration successful! Logging in...", "success");
+        loginUser(username, pass);
+        closeAuthModal();
+        checkAuthState();
+      } else {
+        showToast(response.message, "danger");
+      }
+    }
+
+    // Slider Initialization
+    function renderHeroSlider() {
+      const movies = AppState.getMovies();
+      const slider = document.getElementById('hero-slider');
+      const dots = document.getElementById('slider-dots');
+      slider.innerHTML = '';
+      dots.innerHTML = '';
+
+      movies.slice(0, 3).forEach((movie, idx) => {
+        const slide = document.createElement('div');
+        slide.className = `absolute inset-0 w-full h-full transition-opacity duration-1000 ease-in-out ${idx === currentSlide ? 'opacity-100 z-10' : 'opacity-0 z-0'}`;
+        slide.innerHTML = `
+          <div class="absolute inset-0 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/40 to-black/60 z-10"></div>
+          <img src="${movie.banner}" alt="${movie.title}" class="w-full h-full object-cover">
+          <div class="absolute bottom-10 left-4 md:left-12 max-w-xl z-20 space-y-3 md:space-y-4 px-2 fade-in-slide">
+            <span class="bg-[#E50914] text-white px-3 py-1 rounded text-xs font-bold uppercase tracking-wider">Trending #1</span>
+            <h1 class="text-3xl md:text-5xl font-black leading-none">${movie.title}</h1>
+            <div class="flex items-center gap-3 text-xs md:text-sm text-slate-300">
+              <span class="text-yellow-500 font-bold"><i class="fas fa-star mr-1"></i>${movie.rating}</span>
+              <span>•</span>
+              <span>${movie.year}</span>
+              <span>•</span>
+              <span class="border border-slate-500 px-1.5 rounded text-xs font-bold">${movie.genre}</span>
+            </div>
+            <p class="text-xs md:text-sm text-slate-400 line-clamp-3">${movie.description}</p>
+            <div class="flex items-center gap-3 pt-2">
+              <a href="pages/player.html?id=${movie.id}" class="px-5 py-2.5 bg-[#E50914] hover:bg-red-700 transition-colors rounded font-extrabold text-sm flex items-center gap-2">
+                <i class="fas fa-play"></i> Watch Now
+              </a>
+              <button onclick="toggleWatchlist('${movie.id}')" class="px-5 py-2.5 bg-slate-800/80 hover:bg-slate-700 border border-slate-700 transition-colors rounded font-extrabold text-sm flex items-center gap-2">
+                <i class="fas fa-plus"></i> My List
+              </button>
+            </div>
+          </div>
+        `;
+        slider.appendChild(slide);
+
+        const dot = document.createElement('button');
+        dot.className = `w-3 h-3 rounded-full transition-all ${idx === currentSlide ? 'bg-[#E50914] w-6' : 'bg-slate-600'}`;
+        dot.onclick = () => selectSlide(idx);
+        dots.appendChild(dot);
+      });
+    }
+
+    function selectSlide(idx) {
+      currentSlide = idx;
+      renderHeroSlider();
+    }
+
+    function autoPlaySlider() {
+      setInterval(() => {
+        const movies = AppState.getMovies();
+        currentSlide = (currentSlide + 1) % Math.min(movies.length, 3);
+        renderHeroSlider();
+      }, 7000);
+    }
+
+    // Filters and Grid Render
+    function renderCategories() {
+      const container = document.getElementById('category-container');
+      container.innerHTML = genres.map(g => `
+        <button onclick="filterGenre('${g}', this)" class="px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap bg-slate-850 hover:bg-[#E50914] hover:text-white border border-slate-700 transition-all ${g === 'All' ? 'bg-[#E50914] text-white border-[#E50914]' : 'bg-slate-800 text-slate-300'}">
+          ${g}
+        </button>
+      `).join('');
+    }
+
+    function filterGenre(genre, btn) {
+      // Toggle button active state
+      const buttons = document.querySelectorAll('#category-container button');
+      buttons.forEach(b => b.className = "px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap bg-slate-800 text-slate-300 border border-slate-700 hover:bg-[#E50914] transition-all");
+      btn.className = "px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap bg-[#E50914] text-white border-[#E50914] transition-all";
+
+      const movies = AppState.getMovies();
+      const filtered = genre === "All" ? movies : movies.filter(m => m.genre === genre);
+      renderTrendingGrid(filtered);
+    }
+
+    function renderTrendingGrid(movies = AppState.getMovies()) {
+      const grid = document.getElementById('trending-grid');
+      grid.innerHTML = movies.map(movie => generateMovieCard(movie, false)).join('');
+    }
+
+    // Live Search
+    document.getElementById('global-search').addEventListener('input', (e) => {
+      const query = e.target.value.toLowerCase().trim();
+      const dropdown = document.getElementById('search-dropdown');
+      if (!query) {
+        dropdown.classList.add('hidden');
+        return;
+      }
+      const movies = AppState.getMovies();
+      const matched = movies.filter(m => m.title.toLowerCase().includes(query) || m.genre.toLowerCase().includes(query));
+      
+      if (matched.length > 0) {
+        dropdown.innerHTML = matched.map(m => `
+          <a href="pages/player.html?id=${m.id}" class="flex items-center gap-3 p-3 hover:bg-slate-800/80 border-b border-slate-800 transition-colors">
+            <img src="${m.poster}" class="w-10 h-14 object-cover rounded">
+            <div>
+              <p class="text-xs font-bold line-clamp-1">${m.title}</p>
+              <p class="text-[10px] text-slate-400">${m.genre} • ${m.year}</p>
+            </div>
+          </a>
+        `).join('');
+        dropdown.classList.remove('hidden');
+      } else {
+        dropdown.innerHTML = `<div class="p-3 text-xs text-slate-400 text-center">No results found</div>`;
+        dropdown.classList.remove('hidden');
+      }
+    });
+
+    // Close elements when clicking outside
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#global-search')) {
+        document.getElementById('search-dropdown').classList.add('hidden');
+      }
+    });
+
+    // Initialize Page
+    document.addEventListener('DOMContentLoaded', () => {
+      checkAuthState();
+      renderHeroSlider();
+      autoPlaySlider();
+      renderCategories();
+      renderTrendingGrid();
+    });
+  </script>
+</body>
+</html>
+4. pages/movies.html
+পছন্দসই কনটেন্ট সহজে খুঁজে পাওয়ার জন্য ক্যাটাগরি, রিলিজ ইয়ার, রেটিং এবং ভাষাভিত্তিক ফিল্টারিং সিস্টেমযুক্ত ব্রাউজ পেজ।
+code
+Html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Browse Movies & Shows - MovieFlix BD</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body class="bg-[#0F172A] text-white">
+
+  <!-- Header Section -->
+  <header class="glass-nav fixed top-0 left-0 w-full z-40 px-4 py-3 md:px-8 flex items-center justify-between">
+    <a href="../index.html" class="text-xl font-extrabold text-[#E50914] tracking-wider flex items-center gap-2">
+      <i class="fas fa-play-circle"></i> MOVIEFLIX
+    </a>
+    <div class="flex items-center gap-6 text-sm font-semibold">
+      <a href="../index.html" class="hover:text-[#E50914] transition-colors">Home</a>
+      <a href="movies.html" class="hover:text-[#E50914] transition-colors text-red-500">Movies</a>
+      <a href="watchlist.html" class="hover:text-[#E50914] transition-colors">Watchlist</a>
+    </div>
+  </header>
+
+  <!-- Filter & Explore Section -->
+  <main class="max-w-7xl mx-auto px-4 pt-24 pb-20 md:px-8">
+    <section class="glass-panel p-6 rounded-2xl mb-8">
+      <h1 class="text-xl font-bold mb-4 flex items-center gap-2"><i class="fas fa-sliders-h text-purple-500"></i> Search & Filter Filters</h1>
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+        <!-- Genre Filter -->
+        <div>
+          <label class="block text-[10px] text-slate-400 font-bold uppercase mb-1">Genre</label>
+          <select id="filter-genre" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-xs focus:outline-none focus:border-[#E50914]">
+            <option value="All">All Genres</option>
+            <option value="Action">Action</option>
+            <option value="Sci-Fi">Sci-Fi</option>
+            <option value="Horror">Horror</option>
+            <option value="Animation">Animation</option>
+          </select>
+        </div>
+        <!-- Rating Filter -->
+        <div>
+          <label class="block text-[10px] text-slate-400 font-bold uppercase mb-1">Rating</label>
+          <select id="filter-rating" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-xs focus:outline-none focus:border-[#E50914]">
+            <option value="All">All Ratings</option>
+            <option value="4.8">4.8+ Stars</option>
+            <option value="4.5">4.5+ Stars</option>
+          </select>
+        </div>
+        <!-- Year Filter -->
+        <div>
+          <label class="block text-[10px] text-slate-400 font-bold uppercase mb-1">Year</label>
+          <select id="filter-year" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-xs focus:outline-none focus:border-[#E50914]">
+            <option value="All">All Years</option>
+            <option value="2013">2013</option>
+            <option value="2010">2010</option>
+            <option value="2008">2008</option>
+            <option value="2001">2001</option>
+          </select>
+        </div>
+        <!-- Language Filter -->
+        <div>
+          <label class="block text-[10px] text-slate-400 font-bold uppercase mb-1">Language</label>
+          <select id="filter-lang" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-xs focus:outline-none focus:border-[#E50914]">
+            <option value="All">All Languages</option>
+            <option value="English">English</option>
+            <option value="Japanese">Japanese</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- Results Grid -->
+    <section>
+      <div id="results-count" class="text-xs text-slate-400 mb-4 font-semibold">Showing 0 matching content</div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4" id="movies-catalog-grid">
+        <!-- Rendered dynamilcally -->
+      </div>
+    </section>
+  </main>
+
+  <script src="../script.js"></script>
+  <script>
+    function applyFilters() {
+      const genre = document.getElementById('filter-genre').value;
+      const rating = document.getElementById('filter-rating').value;
+      const year = document.getElementById('filter-year').value;
+      const lang = document.getElementById('filter-lang').value;
+
+      let movies = AppState.getMovies();
+
+      if (genre !== "All") movies = movies.filter(m => m.genre === genre);
+      if (rating !== "All") movies = movies.filter(m => parseFloat(m.rating) >= parseFloat(rating));
+      if (year !== "All") movies = movies.filter(m => m.year === year);
+      if (lang !== "All") movies = movies.filter(m => m.language === lang);
+
+      document.getElementById('results-count').innerText = `Showing ${movies.length} matching content`;
+      renderCatalog(movies);
+    }
+
+    function renderCatalog(movies) {
+      const grid = document.getElementById('movies-catalog-grid');
+      grid.innerHTML = movies.map(movie => generateMovieCard(movie, true)).join('');
+    }
+
+    // Set filter change events
+    document.querySelectorAll('select').forEach(select => {
+      select.addEventListener('change', applyFilters);
+    });
+
+    document.addEventListener('DOMContentLoaded', () => {
+      applyFilters();
+    });
+  </script>
+</body>
+</html>
+5. pages/player.html
+কাস্টমাইজড প্লেয়ার বাটনস (প্লে, পজ, ভলিউম, কোয়ালিটি সিলেকশন, স্পিড, পিকচার-ইন-পিকচার) এবং ইউজার রিভিউ ও স্টার-রেটিং দেয়ার সিস্টেম সমৃদ্ধ ভিডিও প্লেয়ার পেজ।
+code
+Html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Watching Movie - MovieFlix BD</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body class="bg-[#0F172A] text-white">
+
+  <!-- Player Nav -->
+  <header class="glass-nav fixed top-0 left-0 w-full z-40 px-4 py-3 md:px-8 flex items-center justify-between">
+    <a href="../index.html" class="text-xl font-bold text-slate-300 hover:text-white flex items-center gap-2">
+      <i class="fas fa-arrow-left"></i> <span class="text-xs font-semibold">Back to Home</span>
+    </a>
+    <div class="text-sm font-bold truncate max-w-[200px]" id="nav-movie-title">Movie Playing</div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 pt-20 pb-24">
+    <!-- Custom Video Player Module -->
+    <div class="relative w-full aspect-video rounded-xl overflow-hidden glass-panel mb-6 group">
+      <video id="video-core" class="w-full h-full object-contain bg-black" src=""></video>
+
+      <!-- Video Control Overlays -->
+      <div class="absolute bottom-0 left-0 w-full p-4 bg-gradient-to-t from-black/90 to-transparent opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10 flex flex-col gap-3">
+        <!-- Progress bar -->
+        <input type="range" id="video-progress" min="0" max="100" value="0" class="w-full h-1 bg-slate-600 rounded-lg appearance-none cursor-pointer accent-[#E50914]">
+        
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-4">
+            <button onclick="toggleVideoPlay()" class="video-control-btn w-8 h-8 rounded-full flex items-center justify-center text-sm">
+              <i id="play-icon" class="fas fa-play"></i>
+            </button>
+            <button onclick="stopVideo()" class="video-control-btn w-8 h-8 rounded-full flex items-center justify-center text-sm">
+              <i class="fas fa-stop"></i>
+            </button>
+            <div class="flex items-center gap-2 text-xs">
+              <i class="fas fa-volume-up text-slate-400"></i>
+              <input type="range" id="vol-range" min="0" max="1" step="0.1" class="w-16 h-1 accent-[#E50914] cursor-pointer">
+            </div>
+          </div>
+
+          <div class="flex items-center gap-4 text-xs font-semibold text-slate-300">
+            <!-- Quality Selection -->
+            <select id="vid-quality" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-1 text-xs">
+              <option value="1080p">1080p Full HD</option>
+              <option value="720p">720p HD</option>
+              <option value="480p">480p SD</option>
+            </select>
+            <!-- Speed Selection -->
+            <select id="vid-speed" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-1 text-xs">
+              <option value="1">1.0x Normal</option>
+              <option value="1.5">1.5x Speed</option>
+              <option value="2">2.0x Double</option>
+            </select>
+            <button onclick="togglePiP()" class="hover:text-[#E50914] transition-colors" title="Picture in Picture"><i class="fas fa-compress-alt text-base"></i></button>
+            <button onclick="toggleFullscreen()" class="hover:text-[#E50914] transition-colors" title="Fullscreen"><i class="fas fa-expand text-base"></i></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Movie Details Display -->
+    <div class="glass-panel p-6 rounded-2xl mb-8 flex flex-col md:flex-row gap-6">
+      <div class="w-full md:w-2/3">
+        <h1 id="details-title" class="text-2xl md:text-3xl font-black mb-2">Movie Title</h1>
+        <div class="flex items-center gap-3 text-xs text-slate-400 mb-4">
+          <span class="text-yellow-500 font-bold"><i class="fas fa-star mr-1"></i><span id="details-rating">4.8</span></span>
+          <span>•</span>
+          <span id="details-year">Year</span>
+          <span>•</span>
+          <span id="details-duration">Duration</span>
+          <span>•</span>
+          <span id="details-genre" class="border border-slate-700 px-1.5 rounded text-[10px] font-bold">Genre</span>
+        </div>
+        <p id="details-desc" class="text-xs md:text-sm text-slate-300 leading-relaxed">Description goes here.</p>
+      </div>
+      <div class="w-full md:w-1/3 border-t md:border-t-0 md:border-l border-slate-800 pt-6 md:pt-0 md:pl-6 space-y-4">
+        <h3 class="text-sm font-bold text-slate-400 uppercase tracking-wider">Quick Information</h3>
+        <div class="text-xs space-y-2">
+          <p><span class="text-slate-500 font-semibold">Language:</span> <span id="details-lang">English</span></p>
+          <p><span class="text-slate-500 font-semibold">Classification:</span> 16+ Recommended</p>
+          <p><span class="text-slate-500 font-semibold">Premium Exclusive:</span> <span class="text-yellow-500 font-bold">Yes</span></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Rating & Reviews Section -->
+    <section class="glass-panel p-6 rounded-2xl">
+      <h3 class="text-lg font-bold mb-6 flex items-center gap-2 border-b border-slate-800 pb-3">
+        <i class="far fa-comments text-[#E50914]"></i> User Comments & Ratings
+      </h3>
+
+      <!-- Review Form -->
+      <form id="review-form" onsubmit="handleReviewSubmit(event)" class="space-y-4 mb-8">
+        <div>
+          <label class="block text-xs font-bold text-slate-400 mb-2">My Star Rating</label>
+          <div class="flex gap-2 text-xl" id="star-selector">
+            <button type="button" onclick="selectStar(1)" class="far fa-star text-yellow-500 transition-colors"></button>
+            <button type="button" onclick="selectStar(2)" class="far fa-star text-yellow-500 transition-colors"></button>
+            <button type="button" onclick="selectStar(3)" class="far fa-star text-yellow-500 transition-colors"></button>
+            <button type="button" onclick="selectStar(4)" class="far fa-star text-yellow-500 transition-colors"></button>
+            <button type="button" onclick="selectStar(5)" class="far fa-star text-yellow-500 transition-colors"></button>
+          </div>
+        </div>
+        <div>
+          <textarea id="review-comment" placeholder="Write your thought about this movie..." class="w-full h-24 bg-slate-800 border border-slate-700 rounded-lg p-3 text-xs focus:outline-none focus:border-[#E50914] resize-none" required></textarea>
+        </div>
+        <button type="submit" class="px-5 py-2 bg-red-600 hover:bg-red-700 font-bold text-xs rounded transition-colors">Submit Review</button>
+      </form>
+
+      <!-- Review List -->
+      <div id="review-list" class="space-y-4">
+        <!-- Dynamically rendering from localStorage -->
+      </div>
+    </section>
+  </main>
+
+  <script src="../script.js"></script>
+  <script>
+    const urlParams = new URLSearchParams(window.location.search);
+    const movieId = urlParams.get('id');
+    const video = document.getElementById('video-core');
+    let chosenRating = 0;
+
+    function renderMoviePlayer() {
+      const movies = AppState.getMovies();
+      const movie = movies.find(m => m.id === movieId);
+      if (!movie) {
+        window.location.href = '../index.html';
+        return;
+      }
+
+      // Title & Video Link
+      document.title = `${movie.title} - Playing Now`;
+      document.getElementById('nav-movie-title').innerText = movie.title;
+      video.src = movie.videoUrl;
+
+      // Card Information
+      document.getElementById('details-title').innerText = movie.title;
+      document.getElementById('details-rating').innerText = movie.rating;
+      document.getElementById('details-year').innerText = movie.year;
+      document.getElementById('details-duration').innerText = movie.duration;
+      document.getElementById('details-genre').innerText = movie.genre;
+      document.getElementById('details-desc').innerText = movie.description;
+      document.getElementById('details-lang').innerText = movie.language;
+    }
+
+    // Video Player Custom Actions
+    function toggleVideoPlay() {
+      const icon = document.getElementById('play-icon');
+      if (video.paused) {
+        video.play();
+        icon.className = 'fas fa-pause';
+      } else {
+        video.pause();
+        icon.className = 'fas fa-play';
+      }
+    }
+
+    function stopVideo() {
+      video.pause();
+      video.currentTime = 0;
+      document.getElementById('play-icon').className = 'fas fa-play';
+    }
+
+    // Progress Bar Link
+    video.addEventListener('timeupdate', () => {
+      const prog = document.getElementById('video-progress');
+      prog.value = (video.currentTime / video.duration) * 100;
+    });
+
+    document.getElementById('video-progress').addEventListener('input', (e) => {
+      video.currentTime = (e.target.value / 100) * video.duration;
+    });
+
+    document.getElementById('vol-range').addEventListener('input', (e) => {
+      video.volume = e.target.value;
+    });
+
+    document.getElementById('vid-speed').addEventListener('change', (e) => {
+      video.playbackRate = parseFloat(e.target.value);
+    });
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        video.requestFullscreen().catch(err => console.error(err));
+      } else {
+        document.exitFullscreen();
+      }
+    }
+
+    function togglePiP() {
+      if (document.pictureInPictureElement) {
+        document.exitPictureInPicture();
+      } else if (document.pictureInPictureEnabled) {
+        video.requestPictureInPicture();
+      }
+    }
+
+    // Review Star Selection
+    function selectStar(rating) {
+      chosenRating = rating;
+      const stars = document.querySelectorAll('#star-selector button');
+      stars.forEach((star, idx) => {
+        if (idx < rating) {
+          star.className = 'fas fa-star text-yellow-500 transition-colors';
+        } else {
+          star.className = 'far fa-star text-yellow-500 transition-colors';
+        }
+      });
+    }
+
+    function handleReviewSubmit(e) {
+      e.preventDefault();
+      const user = AppState.getCurrentUser();
+      if (!user) {
+        alert("Please login to leave reviews!");
+        return;
+      }
+      if (chosenRating === 0) {
+        showToast("Please select a star rating", "warning");
+        return;
+      }
+      const text = document.getElementById('review-comment').value;
+      const reviews = AppState.getReviews();
+
+      reviews.push({
+        movieId,
+        username: user.username,
+        rating: chosenRating,
+        comment: text,
+        likes: 0,
+        id: Date.now()
+      });
+
+      AppState.saveReviews(reviews);
+      document.getElementById('review-form').reset();
+      selectStar(0);
+      renderReviewsList();
+      showToast("Review submitted!", "success");
+    }
+
+    function renderReviewsList() {
+      const reviews = AppState.getReviews().filter(r => r.movieId === movieId);
+      const listContainer = document.getElementById('review-list');
+
+      if (reviews.length === 0) {
+        listContainer.innerHTML = `<div class="text-xs text-slate-500 text-center py-4">No reviews yet. Be the first to review!</div>`;
+        return;
+      }
+
+      listContainer.innerHTML = reviews.map(r => `
+        <div class="glass-panel p-4 rounded-xl space-y-2 border-l-2 border-red-500">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-200">${r.username}</span>
+            <div class="text-xs text-yellow-500">
+              ${'<i class="fas fa-star"></i>'.repeat(r.rating)}${'<i class="far fa-star"></i>'.repeat(5 - r.rating)}
+            </div>
+          </div>
+          <p class="text-xs text-slate-300">${r.comment}</p>
+          <div class="flex items-center gap-4 text-[10px] text-slate-500 pt-1">
+            <button onclick="likeReview(${r.id})" class="hover:text-white"><i class="far fa-thumbs-up mr-1"></i> Like (${r.likes})</button>
+            <button onclick="reportReview(${r.id})" class="hover:text-red-500"><i class="far fa-flag mr-1"></i> Report</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function likeReview(id) {
+      let reviews = AppState.getReviews();
+      const idx = reviews.findIndex(r => r.id === id);
+      if (idx > -1) {
+        reviews[idx].likes += 1;
+        AppState.saveReviews(reviews);
+        renderReviewsList();
+      }
+    }
+
+    function reportReview(id) {
+      showToast("Report submitted for review", "info");
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      renderMoviePlayer();
+      renderReviewsList();
+    });
+  </script>
+</body>
+</html>
+6. pages/watchlist.html
+পছন্দের তালিকায় রাখা (Watchlist) মুভিগুলোর কালেকশন পেজ। ব্যবহারকারী এখানে সহজেই তার পছন্দের কনটেন্ট ট্র্যাক বা সরিয়ে (Remove) দিতে পারেন।
+code
+Html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Watchlist - MovieFlix BD</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body class="bg-[#0F172A] text-white">
+
+  <header class="glass-nav fixed top-0 left-0 w-full z-40 px-4 py-3 md:px-8 flex items-center justify-between">
+    <a href="../index.html" class="text-xl font-extrabold text-[#E50914] tracking-wider flex items-center gap-2">
+      <i class="fas fa-play-circle"></i> MOVIEFLIX
+    </a>
+    <div class="flex items-center gap-6 text-sm font-semibold">
+      <a href="../index.html" class="hover:text-[#E50914] transition-colors">Home</a>
+      <a href="movies.html" class="hover:text-[#E50914] transition-colors">Movies</a>
+      <a href="watchlist.html" class="hover:text-[#E50914] transition-colors text-red-500">Watchlist</a>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 pt-24 pb-20 md:px-8">
+    <h1 class="text-2xl font-black mb-6 flex items-center gap-2"><i class="fas fa-bookmark text-red-500"></i> My Private List</h1>
+
+    <div id="watchlist-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+      <!-- Loading from JS -->
+    </div>
+  </main>
+
+  <script src="../script.js"></script>
+  <script>
+    function renderWatchlist() {
+      const user = AppState.getCurrentUser();
+      const container = document.getElementById('watchlist-grid');
+
+      if (!user) {
+        container.innerHTML = `
+          <div class="col-span-full text-center py-16">
+            <i class="fas fa-user-lock text-4xl text-slate-600 mb-4"></i>
+            <p class="text-sm text-slate-400 mb-4">You must login to view your personal watchlist.</p>
+            <a href="../index.html" class="px-5 py-2.5 bg-[#E50914] rounded text-xs font-bold hover:bg-red-700 transition-colors">Log In / Home</a>
+          </div>
+        `;
+        return;
+      }
+
+      const list = AppState.getWatchlist().filter(item => item.username === user.username);
+      const movies = AppState.getMovies();
+      const savedMovies = movies.filter(m => list.some(item => item.movieId === m.id));
+
+      if (savedMovies.length === 0) {
+        container.innerHTML = `
+          <div class="col-span-full text-center py-16">
+            <i class="fas fa-folder-open text-4xl text-slate-600 mb-4"></i>
+            <p class="text-sm text-slate-400">Your Watchlist is empty.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = savedMovies.map(movie => generateMovieCard(movie, true)).join('');
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      renderWatchlist();
+    });
+  </script>
+</body>
+</html>
+7. pages/profile.html
+ইউজারদের পার্সোনাল ডিটেইলস (নাম, ফোন, পাসওয়ার্ড, জন্মতারিখ, লিঙ্গ), পছন্দের ফিল্ম প্রেফারেন্স এবং সাবস্ক্রিপশন স্ট্যাটাস পরিবর্তন করার ডেডিকেটেড প্রোফাইল পেজ।
+code
+Html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>User Profile - MovieFlix BD</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body class="bg-[#0F172A] text-white">
+
+  <header class="glass-nav fixed top-0 left-0 w-full z-40 px-4 py-3 md:px-8 flex items-center justify-between">
+    <a href="../index.html" class="text-xl font-extrabold text-[#E50914] tracking-wider flex items-center gap-2">
+      <i class="fas fa-play-circle"></i> MOVIEFLIX
+    </a>
+    <button onclick="logoutUser()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-xs font-bold rounded transition-colors">
+      <i class="fas fa-sign-out-alt"></i> Log Out
+    </button>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4 pt-24 pb-20">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <!-- Info Left Side -->
+      <div class="glass-panel p-6 rounded-2xl text-center flex flex-col items-center">
+        <div class="relative w-28 h-28 rounded-full overflow-hidden border-2 border-purple-500 mb-4">
+          <img src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80" class="w-full h-full object-cover">
+        </div>
+        <h2 id="prof-top-name" class="font-bold text-lg">Username</h2>
+        <span id="prof-top-plan" class="bg-[#7C3AED] text-[10px] text-white font-extrabold uppercase px-2 py-0.5 rounded-full mt-1">Premium User</span>
+        
+        <div class="w-full border-t border-slate-800 mt-6 pt-6 space-y-4 text-left text-xs">
+          <div>
+            <p class="text-slate-500 font-semibold mb-1">Email</p>
+            <p id="prof-left-email" class="text-slate-300 font-bold">user@movieflix.com</p>
+          </div>
+          <div>
+            <p class="text-slate-500 font-semibold mb-1">Phone Number</p>
+            <p id="prof-left-phone" class="text-slate-300 font-bold">+880 12345</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Update Form Right Side -->
+      <div class="md:col-span-2 glass-panel p-6 rounded-2xl">
+        <h2 class="text-lg font-bold mb-6 border-b border-slate-800 pb-2"><i class="far fa-edit text-purple-500"></i> Personal Information</h2>
+        
+        <form id="profile-edit-form" onsubmit="handleProfileUpdate(event)" class="space-y-4">
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 mb-1">Full Name</label>
+              <input type="text" id="prof-name" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-xs focus:outline-none focus:border-[#7C3AED]" required>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 mb-1">Country</label>
+              <input type="text" id="prof-country" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-xs focus:outline-none focus:border-[#7C3AED]">
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 mb-1">Date of Birth</label>
+              <input type="date" id="prof-dob" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-xs focus:outline-none focus:border-[#7C3AED]">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 mb-1">Gender</label>
+              <select id="prof-gender" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-xs focus:outline-none focus:border-[#7C3AED]">
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+          </div>
+
+          <h2 class="text-base font-bold pt-4 mb-2 border-b border-slate-800 pb-2 text-slate-300">Film Preferences</h2>
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label class="block text-[10px] font-semibold text-slate-400 mb-1">Favorite Genre</label>
+              <input type="text" id="prof-genre" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-xs focus:outline-none" placeholder="Sci-Fi">
+            </div>
+            <div>
+              <label class="block text-[10px] font-semibold text-slate-400 mb-1">Favorite Actor</label>
+              <input type="text" id="prof-actor" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-xs focus:outline-none" placeholder="Actor Name">
+            </div>
+            <div>
+              <label class="block text-[10px] font-semibold text-slate-400 mb-1">Fav Language</label>
+              <input type="text" id="prof-lang" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-xs focus:outline-none" placeholder="English">
+            </div>
+          </div>
+
+          <button type="submit" class="w-full py-2 bg-[#7C3AED] hover:bg-purple-700 font-bold text-xs rounded transition-colors mt-6">Save Changes</button>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <script src="../script.js"></script>
+  <script>
+    function renderProfile() {
+      const user = AppState.getCurrentUser();
+      if (!user) {
+        window.location.href = '../index.html';
+        return;
+      }
+
+      document.getElementById('prof-top-name').innerText = user.username;
+      document.getElementById('prof-top-plan').innerText = `${user.plan} Account`;
+      document.getElementById('prof-left-email').innerText = user.email;
+      document.getElementById('prof-left-phone').innerText = user.phone || 'N/A';
+
+      document.getElementById('prof-name').value = user.fullName || '';
+      document.getElementById('prof-country').value = user.country || '';
+      document.getElementById('prof-dob').value = user.dob || '';
+      document.getElementById('prof-gender').value = user.gender || 'Male';
+
+      document.getElementById('prof-genre').value = user.favGenre || '';
+      document.getElementById('prof-actor').value = user.favActor || '';
+      document.getElementById('prof-lang').value = user.favLanguage || '';
+    }
+
+    function handleProfileUpdate(e) {
+      e.preventDefault();
+      const user = AppState.getCurrentUser();
+      const users = AppState.getUsers();
+      const idx = users.findIndex(u => u.username === user.username);
+
+      if (idx > -1) {
+        users[idx].fullName = document.getElementById('prof-name').value;
+        users[idx].country = document.getElementById('prof-country').value;
+        users[idx].dob = document.getElementById('prof-dob').value;
+        users[idx].gender = document.getElementById('prof-gender').value;
+        users[idx].favGenre = document.getElementById('prof-genre').value;
+        users[idx].favActor = document.getElementById('prof-actor').value;
+        users[idx].favLanguage = document.getElementById('prof-lang').value;
+
+        AppState.saveUsers(users);
+        AppState.setCurrentUser(users[idx]);
+        showToast("Profile information updated", "success");
+        renderProfile();
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      renderProfile();
+    });
+  </script>
+</body>
+</html>
+8. admin/dashboard.html
+প্লাটফর্মের এডমিনদের জন্য রিয়েল-টাইম মেটাবলিক ড্যাশবোর্ড (টোটাল মুভি, ইউজার ও ভিউয়ারশিপ ট্র্যাকিং), মুভি কালেকশন অ্যাড/ডিলিট করার ফর্ম এবং ইউজার ব্লক/আনব্লক ও সাবস্ক্রিপশন প্ল্যান আপডেট করার প্যানেল।
+code
+Html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard - MovieFlix BD</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body class="bg-[#0F172A] text-white">
+
+  <!-- Nav -->
+  <header class="glass-nav fixed top-0 left-0 w-full z-40 px-4 py-3 md:px-8 flex items-center justify-between">
+    <div class="flex items-center gap-2 text-xl font-bold text-red-500">
+      <i class="fas fa-lock"></i> MOVIEFLIX ADMIN
+    </div>
+    <a href="../index.html" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-xs font-bold rounded">
+      Back to Site <i class="fas fa-external-link-alt ml-1"></i>
+    </a>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 pt-24 pb-20 md:px-8">
+    <!-- Analytic Counters -->
+    <section class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+      <div class="glass-panel p-4 rounded-xl flex items-center gap-4">
+        <div class="w-10 h-10 bg-red-600/20 text-red-500 rounded-lg flex items-center justify-center text-lg font-bold"><i class="fas fa-film"></i></div>
+        <div>
+          <h4 class="text-xs text-slate-400">Total Movies</h4>
+          <p id="stat-movies" class="text-xl font-bold">0</p>
+        </div>
+      </div>
+      <div class="glass-panel p-4 rounded-xl flex items-center gap-4">
+        <div class="w-10 h-10 bg-purple-600/20 text-purple-500 rounded-lg flex items-center justify-center text-lg font-bold"><i class="fas fa-users"></i></div>
+        <div>
+          <h4 class="text-xs text-slate-400">Total Users</h4>
+          <p id="stat-users" class="text-xl font-bold">0</p>
+        </div>
+      </div>
+      <div class="glass-panel p-4 rounded-xl flex items-center gap-4">
+        <div class="w-10 h-10 bg-emerald-600/20 text-emerald-500 rounded-lg flex items-center justify-center text-lg font-bold"><i class="fas fa-eye"></i></div>
+        <div>
+          <h4 class="text-xs text-slate-400">Total Views</h4>
+          <p id="stat-views" class="text-xl font-bold">0</p>
+        </div>
+      </div>
+      <div class="glass-panel p-4 rounded-xl flex items-center gap-4">
+        <div class="w-10 h-10 bg-yellow-600/20 text-yellow-500 rounded-lg flex items-center justify-center text-lg font-bold"><i class="fas fa-history"></i></div>
+        <div>
+          <h4 class="text-xs text-slate-400">Watch Time</h4>
+          <p id="stat-watch" class="text-xl font-bold">0</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- Add Movie Column Form -->
+      <div class="glass-panel p-6 rounded-2xl">
+        <h3 class="text-base font-bold mb-4 border-b border-slate-800 pb-2"><i class="fas fa-plus mr-1"></i> Add New Movie</h3>
+        <form id="add-movie-form" onsubmit="handleAddMovie(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Movie Title</label>
+            <input type="text" id="add-title" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-xs focus:outline-none" required>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 mb-1">Genre</label>
+              <input type="text" id="add-genre" placeholder="Action" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-xs focus:outline-none" required>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 mb-1">Year</label>
+              <input type="text" id="add-year" placeholder="2024" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-xs focus:outline-none" required>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 mb-1">Duration</label>
+              <input type="text" id="add-duration" placeholder="2h 10m" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-xs focus:outline-none" required>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 mb-1">Rating</label>
+              <input type="text" id="add-rating" placeholder="4.5" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-xs focus:outline-none" required>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Poster Image URL</label>
+            <input type="url" id="add-poster" placeholder="https://..." class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-xs focus:outline-none" required>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Video Source Link (.mp4)</label>
+            <input type="url" id="add-video" placeholder="https://..." class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-xs focus:outline-none" required>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Description</label>
+            <textarea id="add-desc" class="w-full h-20 bg-slate-800 border border-slate-700 rounded p-2 text-xs focus:outline-none resize-none" required></textarea>
+          </div>
+          <button type="submit" class="w-full py-2 bg-red-600 hover:bg-red-700 font-bold text-xs rounded transition-colors mt-2">Publish Movie</button>
+        </form>
+      </div>
+
+      <!-- Tables Dynamic Layout -->
+      <div class="lg:col-span-2 space-y-6">
+        <!-- Movie List Table -->
+        <div class="glass-panel p-6 rounded-2xl">
+          <h3 class="text-base font-bold mb-4 border-b border-slate-800 pb-2"><i class="fas fa-edit mr-1"></i> Manage Movies</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-300">
+              <thead class="text-slate-400 font-semibold border-b border-slate-850">
+                <tr>
+                  <th class="py-2">Poster</th>
+                  <th>Title</th>
+                  <th>Genre</th>
+                  <th>Year</th>
+                  <th class="text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="admin-movie-tbody">
+                <!-- Row inject from script -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- User Management List -->
+        <div class="glass-panel p-6 rounded-2xl">
+          <h3 class="text-base font-bold mb-4 border-b border-slate-800 pb-2"><i class="fas fa-user-shield mr-1"></i> User Protection Control</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-300">
+              <thead class="text-slate-400 font-semibold border-b border-slate-850">
+                <tr>
+                  <th class="py-2">Username</th>
+                  <th>Email</th>
+                  <th>Subscription</th>
+                  <th>Suspended</th>
+                  <th class="text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="admin-user-tbody">
+                <!-- Row inject from script -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="../script.js"></script>
+  <script>
+    // Security check - Reject anonymous
+    const user = AppState.getCurrentUser();
+    if (!user || user.role !== 'admin') {
+      window.location.href = '../index.html';
+    }
+
+    function renderDashboardStats() {
+      const movies = AppState.getMovies();
+      const users = AppState.getUsers();
+
+      let totalViews = 0;
+      let totalTime = 0;
+      movies.forEach(m => {
+        totalViews += m.views || 0;
+        totalTime += parseInt(m.watchTime) || 0;
+      });
+
+      document.getElementById('stat-movies').innerText = movies.length;
+      document.getElementById('stat-users').innerText = users.length;
+      document.getElementById('stat-views').innerText = totalViews.toLocaleString();
+      document.getElementById('stat-watch').innerText = totalTime.toLocaleString() + "h";
+    }
+
+    function renderAdminMovies() {
+      const movies = AppState.getMovies();
+      const tbody = document.getElementById('admin-movie-tbody');
+
+      tbody.innerHTML = movies.map(m => `
+        <tr class="border-b border-slate-800/50">
+          <td class="py-3"><img src="${m.poster}" class="w-8 h-12 object-cover rounded"></td>
+          <td class="font-bold text-white">${m.title}</td>
+          <td>${m.genre}</td>
+          <td>${m.year}</td>
+          <td class="text-right">
+            <button onclick="deleteMovie('${m.id}')" class="p-1.5 text-xs bg-red-600/20 hover:bg-red-600 text-red-500 hover:text-white rounded transition-all">
+              <i class="fas fa-trash-alt"></i> Delete
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function renderAdminUsers() {
+      const users = AppState.getUsers();
+      const tbody = document.getElementById('admin-user-tbody');
+
+      tbody.innerHTML = users.map(u => `
+        <tr class="border-b border-slate-800/50">
+          <td class="py-3 font-bold text-white">${u.username}</td>
+          <td>${u.email}</td>
+          <td>
+            <select onchange="updateUserPlan('${u.username}', this.value)" class="bg-slate-800 border border-slate-750 text-slate-300 text-[10px] rounded px-1 py-0.5">
+              <option value="Free" ${u.plan === 'Free' ? 'selected' : ''}>Free</option>
+              <option value="Premium" ${u.plan === 'Premium' ? 'selected' : ''}>Premium</option>
+              <option value="VIP" ${u.plan === 'VIP' ? 'selected' : ''}>VIP</option>
+            </select>
+          </td>
+          <td><span class="${u.banned ? 'text-red-500' : 'text-emerald-500'} font-bold">${u.banned ? 'Banned' : 'Active'}</span></td>
+          <td class="text-right">
+            <button onclick="toggleUserBan('${u.username}')" class="px-2.5 py-1 text-[10px] rounded font-semibold ${u.banned ? 'bg-emerald-600/20 text-emerald-500' : 'bg-red-600/20 text-red-500'}">
+              ${u.banned ? 'Unban' : 'Suspend'}
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function handleAddMovie(e) {
+      e.preventDefault();
+      const title = document.getElementById('add-title').value;
+      const genre = document.getElementById('add-genre').value;
+      const year = document.getElementById('add-year').value;
+      const duration = document.getElementById('add-duration').value;
+      const rating = document.getElementById('add-rating').value;
+      const poster = document.getElementById('add-poster').value;
+      const videoUrl = document.getElementById('add-video').value;
+      const description = document.getElementById('add-desc').value;
+
+      const movies = AppState.getMovies();
+      const newMovie = {
+        id: String(Date.now()),
+        title,
+        genre,
+        year,
+        duration,
+        rating,
+        poster,
+        banner: poster, // matching banner with poster for simplicity
+        videoUrl,
+        description,
+        views: 0,
+        watchTime: "0"
+      };
+
+      movies.push(newMovie);
+      AppState.saveMovies(movies);
+      document.getElementById('add-movie-form').reset();
+      
+      renderDashboardStats();
+      renderAdminMovies();
+      showToast("Movie added to library", "success");
+    }
+
+    function deleteMovie(id) {
+      if (confirm("Are you sure you want to remove this movie?")) {
+        let movies = AppState.getMovies();
+        movies = movies.filter(m => m.id !== id);
+        AppState.saveMovies(movies);
+        renderDashboardStats();
+        renderAdminMovies();
+        showToast("Movie deleted", "info");
+      }
+    }
+
+    function updateUserPlan(username, plan) {
+      let users = AppState.getUsers();
+      const idx = users.findIndex(u => u.username === username);
+      if (idx > -1) {
+        users[idx].plan = plan;
+        AppState.saveUsers(users);
+        showToast("User plan updated", "success");
+      }
+    }
+
+    function toggleUserBan(username) {
+      let users = AppState.getUsers();
+      const idx = users.findIndex(u => u.username === username);
+      if (idx > -1) {
+        users[idx].banned = !users[idx].banned;
+        AppState.saveUsers(users);
+        renderAdminUsers();
+        showToast(users[idx].banned ? "User suspended" : "User unsuspended", "info");
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      renderDashboardStats();
+      renderAdminMovies();
+      renderAdminUsers();
+    });
+  </script>
+</body>
+</html>
